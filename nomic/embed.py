@@ -405,7 +405,9 @@ def image(images: Sequence[Union[str, PIL.Image.Image]], model: str = "nomic-emb
                 raise ValueError(f"Invalid image path or url: {image}")
 
         elif isinstance(image, PIL.Image.Image):
-            img = resize_pil(image)
+            # JPEG cannot encode RGBA/palette modes; the file-path branch
+            # above already converts, so do the same for PIL inputs.
+            img = resize_pil(image).convert("RGB")
             buffered = BytesIO()
             img.save(buffered, format="JPEG")
             image_batch.append(("images", buffered.getvalue()))

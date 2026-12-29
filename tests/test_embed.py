@@ -1,4 +1,7 @@
+from io import BytesIO
+
 import pytest
+from PIL import Image
 
 from nomic import embed
 
@@ -81,3 +84,25 @@ def test_embed_remote_kwargs():
         embed.text('x', device='cpu')
     with pytest.raises(TypeError):
         embed.text('x', n_ctx=2048)
+
+
+@parametrize('mode', ['RGBA', 'P', 'L'])
+def test_embed_image_pil_non_rgb_modes(mode, monkeypatch):
+    """PIL images in modes JPEG cannot encode are converted to RGB."""
+    captured = {}
+
+    def fake_image_api_request(image_chunk, url_chunk, model):
+        captured['images'] = image_chunk
+        return {'model': model, 'embeddings': [[0.1]], 'usage': {}}
+
+    monkeypatch.setattr(embed, 'atlas_class', object())
+    monkeypatch.setattr(embed, 'image_api_request', fake_image_api_request)
+
+    result = embed.image([Image.new(mode, (8, 8))])
+
+    assert result['embeddings'] == [[0.1]]
+    [(field, jpeg_bytes)] = captured['images']
+    assert field == 'images'
+    with Image.open(BytesIO(jpeg_bytes)) as sent:
+        assert sent.format == 'JPEG'
+        assert sent.mode == 'RGB'
